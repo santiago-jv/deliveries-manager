@@ -15,7 +15,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --package-lock-only --ignore-scripts --no-fund --no-audit --save-exact --lockfile-version=3 react-scripts@5.0.1
+      - run: npm pkg set dependencies.react-scripts=5.0.1 devDependencies.typescript=4.9.5
+      - run: npm install --package-lock-only --ignore-scripts --no-fund --no-audit --lockfile-version=3
+      - run: npm audit fix --package-lock-only --ignore-scripts --no-fund --lockfile-version=3 --audit-level=none
+      - run: npm audit --omit=dev --audit-level=none
       - uses: actions/upload-artifact@v4
         with:
           name: npm-manifests
