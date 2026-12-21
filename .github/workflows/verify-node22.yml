@@ -1,0 +1,51 @@
+name: Verify Node 22 build
+on:
+  push:
+    branches: [maintenance/npm-audit-20261220]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm pkg set overrides.websocket-driver=0.8.3
+      - run: npm install --package-lock-only --ignore-scripts --no-fund --no-audit
+      - run: npm audit --audit-level=critical
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-manifests
+          retention-days: 1
+          path: |
+            package.json
+            package-lock.json
+      - run: npm ci --no-fund --no-audit
+      - name: Test a local WebSocket echo through the dev server dependency
+        run: |
+          node <<'NODE'
+          const http = require('node:http');
+          const WebSocket = require('faye-websocket');
+          const server = http.createServer();
+          const timeout = setTimeout(() => process.exit(1), 10000);
+          server.on('upgrade', (req, socket, head) => {
+            const peer = new WebSocket(req, socket, head);
+            peer.on('message', e => peer.send(e.data));
+          });
+          server.listen(0, '127.0.0.1', () => {
+            const client = new WebSocket.Client('ws://127.0.0.1:' + server.address().port);
+            client.on('open', () => client.send('build-check'));
+            client.on('message', e => {
+              require('node:assert/strict').equal(e.data, 'build-check');
+              clearTimeout(timeout);
+              client.close();
+              server.close();
+            });
+          });
+          NODE
+      - run: npm run build
